@@ -8,7 +8,7 @@
  * @format
  */
 
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 import type {
   UUID,
@@ -163,7 +163,6 @@ export class EthoraSDKService implements ChatRepository {
       ...this.getHeaders(),
       ...config.headers,
     };
-    const token = headers['x-custom-token'];
     const method = config.method?.toUpperCase() || 'UNKNOWN';
     const url = config.url || '';
 
@@ -174,7 +173,7 @@ export class EthoraSDKService implements ChatRepository {
         timeout: DEFAULT_TIMEOUT.total,
       });
 
-      logger.debug(`✅ [${method}] ${url} success. Token: ${token}`);
+      logger.debug(`API request [${method}] succeeded`);
       
       // Return data with URL attached for observability
       const data = response.data;
@@ -186,25 +185,19 @@ export class EthoraSDKService implements ChatRepository {
       if (axios.isAxiosError(error)) {
         const axiosError = error as AxiosError;
         const status = axiosError.response?.status || 'No Status';
-        const resData = axiosError.response?.data;
-        const formattedRes = JSON.stringify(resData, null, 2);
-
-        const prettyMessage = 
-          `❌ [${method}] ${url} failed with status ${status}.\n` +
-          `Token: ${token}\n` +
-          `Response: ${formattedRes}`;
+        // Response bodies and Axios config can contain credentials, including
+        // Authorization headers. Never put them in logs or the thrown message.
+        const prettyMessage = `API request [${method}] failed with status ${status}.`;
 
         logger.error(prettyMessage);
         
         // Wrap in a new error with the pretty message so the consumer see it too
         const enhancedError = new Error(prettyMessage);
         (enhancedError as any).status = status;
-        (enhancedError as any).url = url;
-        (enhancedError as any).response = axiosError.response;
-        (enhancedError as any).config = axiosError.config;
+        if (axiosError.response) (enhancedError as any).response = { status: axiosError.response.status };
         throw enhancedError;
       }
-      logger.error('An unexpected error occurred during API call', error);
+      logger.error('An unexpected error occurred during API call');
       throw error;
     }
   }
@@ -230,7 +223,7 @@ export class EthoraSDKService implements ChatRepository {
     // Extract user fields from userData or use defaults
     // Generate unique email using UUID if not provided
     const email = (userData?.email as string) || `${randomUUID()}@example.com`;
-    const password = (userData?.password as string) || `password_${userId}`;
+    const password = (userData?.password as string) || randomBytes(32).toString('hex');
 
     // Handle firstName and lastName - split displayName if provided
     // API requires lastName to be at least 2 characters and not empty
@@ -287,8 +280,6 @@ export class EthoraSDKService implements ChatRepository {
       ],
     };
 
-    logger.debug(`Chat service API URL: ${createUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     return this.makeRequest<ApiResponse>({
       method: 'POST',
@@ -319,8 +310,6 @@ export class EthoraSDKService implements ChatRepository {
       ...roomData, // Allow roomData to override fields if provided
     };
 
-    logger.debug(`Chat service API URL: ${createUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     return this.makeRequest<ApiResponse>({
       method: 'POST',
@@ -370,8 +359,6 @@ export class EthoraSDKService implements ChatRepository {
       members: members,
     };
 
-    logger.debug(`Chat service API URL: ${grantUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     return await this.makeRequest<ApiResponse>({
       method: 'POST',
@@ -419,8 +406,6 @@ export class EthoraSDKService implements ChatRepository {
       members: members,
     };
 
-    logger.debug(`Chat service API URL: ${revokeUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     return await this.makeRequest<ApiResponse>({
       method: 'DELETE',
@@ -443,8 +428,6 @@ export class EthoraSDKService implements ChatRepository {
       usersIdList: userIds.map((id) => String(id)),
     };
 
-    logger.debug(`Chat service API URL: ${deleteUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     try {
       return await this.makeRequest<ApiResponse>({
@@ -491,8 +474,6 @@ export class EthoraSDKService implements ChatRepository {
       name: chatName,
     };
 
-    logger.debug(`Chat service API URL: ${deleteUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     try {
       const response = await this.makeRequest<ApiResponse>({
@@ -576,8 +557,6 @@ export class EthoraSDKService implements ChatRepository {
       users: cleanedUsers,
     };
 
-    logger.debug(`Chat service API URL: ${updateUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(payload)}`);
 
     return this.makeRequest<ApiResponse>({
       method: 'PATCH',
@@ -628,12 +607,7 @@ export class EthoraSDKService implements ChatRepository {
     const urlWithParams =
       queryParams.length > 0 ? `${getUrl}?${queryParams.join('&')}` : getUrl;
 
-    logger.info(
-      params
-        ? `Getting users with params: ${JSON.stringify(params)}`
-        : 'Getting all users of the app',
-    );
-    logger.debug(`Chat service API URL: ${urlWithParams}`);
+    logger.info('Getting users of the app');
 
     return this.makeRequest<ApiResponse>({
       method: 'GET',
@@ -679,7 +653,6 @@ export class EthoraSDKService implements ChatRepository {
       queryParams.length > 0 ? `${getUrl}?${queryParams.join('&')}` : getUrl;
 
     logger.info(`Getting chat rooms for user: ${userId}`);
-    logger.debug(`Chat service API URL: ${urlWithParams}`);
 
     return this.makeRequest<ApiResponse>({
       method: 'GET',
@@ -712,8 +685,6 @@ export class EthoraSDKService implements ChatRepository {
     const updateUrl = `${this.baseEthoraUrl}/v2/apps/${appId}/chats/${chatName}`;
 
     logger.info(`Updating chat room: ${chatName}`);
-    logger.debug(`Chat service API URL: ${updateUrl}`);
-    logger.debug(`Request payload: ${JSON.stringify(updateData)}`);
 
     return this.makeRequest<ApiResponse>({
       method: 'PATCH',

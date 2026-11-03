@@ -831,6 +831,15 @@ Deletes a chat in a target app through `DELETE /v2/apps/{appId}/chats`.
 
 #### `createUser(userId: UUID, userData?: CreateUserData): Promise<ApiResponse>`
 
+When no password is supplied, the SDK generates an independent random password
+and does not return it. Supply a password explicitly only when password login
+is required; use the client JWT flow for SDK-managed users otherwise. Older
+SDK versions derived default passwords from user IDs. Inventory accounts
+created by those versions and reset affected passwords through your existing
+account recovery process; upgrading the SDK does not change existing accounts.
+API errors expose a status but no longer include raw request configuration or
+response bodies, which may contain credentials.
+
 Creates a user in the chat service using the `/v2/users/batch` endpoint.
 
 **Interface: `CreateUserData`**
