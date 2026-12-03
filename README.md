@@ -837,8 +837,8 @@ is required; use the client JWT flow for SDK-managed users otherwise. Older
 SDK versions derived default passwords from user IDs. Inventory accounts
 created by those versions and reset affected passwords through your existing
 account recovery process; upgrading the SDK does not change existing accounts.
-API errors expose a status but no longer include raw request configuration or
-response bodies, which may contain credentials.
+API errors expose `status` and `response.data` with credential-like values
+redacted. Raw request configuration is no longer attached to errors.
 
 Creates a user in the chat service using the `/v2/users/batch` endpoint.
 
