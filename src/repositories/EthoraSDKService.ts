@@ -39,6 +39,7 @@ import {
 } from '../config/secrets';
 import { createServerToken, createClientToken } from '../utils/jwt';
 import { getLogger } from '../utils/logger';
+import { redactSecrets } from '../utils/redact';
 
 const logger = getLogger('EthoraSDKService');
 
@@ -194,7 +195,12 @@ export class EthoraSDKService implements ChatRepository {
         // Wrap in a new error with the pretty message so the consumer see it too
         const enhancedError = new Error(prettyMessage);
         (enhancedError as any).status = status;
-        if (axiosError.response) (enhancedError as any).response = { status: axiosError.response.status };
+        if (axiosError.response) {
+          (enhancedError as any).response = {
+            status: axiosError.response.status,
+            data: redactSecrets(axiosError.response.data),
+          };
+        }
         throw enhancedError;
       }
       logger.error('An unexpected error occurred during API call');

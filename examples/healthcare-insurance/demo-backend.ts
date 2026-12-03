@@ -23,7 +23,7 @@
  */
 
 import path from "path";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { config as loadEnv } from "dotenv";
 import express, { Request, Response } from "express";
 import cors from "cors";
@@ -136,7 +136,7 @@ async function createUserDirect(
   const createUrl = `${secrets.chatApiUrl}/v1/users/batch`;
 
   const email = (userData?.email as string) || `${randomUUID()}@example.com`;
-  const password = (userData?.password as string) || `password_${userId}`;
+  const password = (userData?.password as string) || randomBytes(32).toString('hex');
 
   let firstName: string;
   let lastName: string;

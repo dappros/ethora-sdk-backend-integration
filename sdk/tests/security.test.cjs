@@ -43,7 +43,7 @@ test('logs and errors never include credentials from requests or responses', asy
     };
     await assert.rejects(service.createUser('user', { password: 'private-password' }), (error) => {
       assert.equal(error.status, 400);
-      assert.deepEqual(error.response, { status: 400 });
+      assert.deepEqual(error.response, { status: 400, data: { token: "[redacted]" } });
       assert.equal(error.config, undefined);
       assert.doesNotMatch(error.message, /private-|Bearer|eyJ/);
       return true;
