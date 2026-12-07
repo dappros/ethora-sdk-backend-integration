@@ -847,7 +847,7 @@ Creates a user in the chat service using the `/v2/users/batch` endpoint.
 interface CreateUserData {
   email: string;        // string: User's email address
   firstName: string;    // string: User's first name
-  lastName: string;     // string: User's last name (min 2 chars)
+  lastName?: string;    // string (optional): User's last name, may be empty
   password?: string;    // string (optional): User's password
   displayName?: string; // string (optional): Full display name
 }
@@ -862,7 +862,7 @@ await sdk.createUser("user-uuid-123", {
 });
 ```
 
-**Note:** The API requires `lastName` to be at least 2 characters. If not provided or too short, defaults to "User".
+**Note:** `lastName` is optional. A user with a single name is created with an empty last name, so they display as "Alice", not "Alice User". If only `displayName` is given, its first word becomes `firstName` and the rest (possibly empty) becomes `lastName`.
 
 ---
 

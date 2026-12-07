@@ -70,7 +70,7 @@ export interface BatchCreateUsersRequest {
   usersList: Array<{
     email: string;
     firstName: string;
-    lastName: string;
+    lastName?: string;
     password?: string;
     uuid?: string;
     profileImage?: string;

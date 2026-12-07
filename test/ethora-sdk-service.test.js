@@ -51,8 +51,97 @@ test('createUser sends v2 request and keeps uuid as provided', async () => {
     'https://api.messenger-dev.vitall.com/v2/users/batch',
   );
   assert.equal(captured.data.usersList[0].uuid, 'user-1');
-  assert.equal(captured.data.usersList[0].lastName, 'User');
+  assert.equal(captured.data.usersList[0].lastName, 'B');
   assert.equal(captured.data.usersList[0].role, undefined);
+});
+
+test('createUser keeps single-name users without a placeholder last name', async () => {
+  const service = new EthoraSDKService();
+  const captures = [];
+
+  service.httpClient.request = async (config) => {
+    captures.push(config);
+    return okResponse({ ok: true });
+  };
+
+  await service.createUser('user-1', { firstName: 'Alice' });
+  await service.createUser('user-2', { firstName: 'Bo', lastName: '  ' });
+  await service.createUser('user-3', { displayName: 'Alice' });
+  await service.createUser('user-4', { displayName: 'Mary Ann Smith' });
+  await service.createUser('user-5');
+
+  const names = captures.map(({ data }) => [
+    data.usersList[0].firstName,
+    data.usersList[0].lastName,
+  ]);
+  assert.deepEqual(names, [
+    ['Alice', ''],
+    ['Bo', ''],
+    ['Alice', ''],
+    ['Mary', 'Ann Smith'],
+    ['User', ''],
+  ]);
+});
+
+test('createUser retries once with a placeholder on servers that require a last name', async () => {
+  const service = new EthoraSDKService();
+  const sent = [];
+
+  service.httpClient.request = async (config) => {
+    sent.push(config.data.usersList[0].lastName);
+    if (sent.length === 1) {
+      throw axiosError(422, {
+        error: '"usersList[0].lastName" is not allowed to be empty',
+        code: 'VALIDATION_ERROR',
+      });
+    }
+    return okResponse({ ok: true });
+  };
+
+  const result = await service.createUser('user-1', { firstName: 'Alice' });
+
+  assert.deepEqual(sent, ['', 'User']);
+  assert.equal(result.ok, true);
+});
+
+test('createUser does not retry other errors or full last names', async () => {
+  const service = new EthoraSDKService();
+  let calls = 0;
+
+  service.httpClient.request = async () => {
+    calls += 1;
+    throw axiosError(422, { error: '"usersList[0].email" must be a valid email' });
+  };
+  await assert.rejects(() => service.createUser('user-1', { firstName: 'Alice' }));
+  assert.equal(calls, 1);
+
+  calls = 0;
+  service.httpClient.request = async () => {
+    calls += 1;
+    throw axiosError(422, { error: '"usersList[0].lastName" length must be at least 2' });
+  };
+  await assert.rejects(() =>
+    service.createUser('user-2', { firstName: 'Alice', lastName: 'Smith' }),
+  );
+  assert.equal(calls, 1);
+});
+
+test('updateUsers sends an empty last name so it can be cleared', async () => {
+  const service = new EthoraSDKService();
+  let captured;
+
+  service.httpClient.request = async (config) => {
+    captured = config;
+    return okResponse({ results: [] });
+  };
+
+  await service.updateUsers([
+    { xmppUsername: 'app123_user-1', firstName: 'Alice', lastName: '' },
+    { xmppUsername: 'app123_user-2', firstName: 'Bob' },
+  ]);
+
+  assert.equal(captured.data.users[0].lastName, '');
+  assert.equal('lastName' in captured.data.users[1], false);
 });
 
 test('all requests include Authorization Bearer and x-custom-token headers', async () => {

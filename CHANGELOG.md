@@ -4,6 +4,12 @@ All notable changes to this package are documented here. For cross-SDK release n
 
 ---
 
+## [Unreleased]
+
+- **Fixed:** `createUser` no longer replaces a missing or short `lastName` with `"User"`. Single-name users (`firstName: "Alice"`, or `displayName: "Alice"`) are created with an empty last name and display as "Alice". The API has accepted an empty last name since the 2610 release line; older servers reject it with a 422, and `createUser` then retries once with `"User"`, as before.
+- **Fixed:** `updateUsers` sends `lastName: ""`, so a last name can be cleared; before, the empty value was dropped.
+- **Changed:** `BatchCreateUsersRequest.usersList[].lastName` is optional.
+
 ## [26.12.1]
 
 - **Security:** SDK logs no longer include tokens, request payloads or response bodies, regardless of `NODE_ENV`.
