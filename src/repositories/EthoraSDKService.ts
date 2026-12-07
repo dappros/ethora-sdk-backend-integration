@@ -43,6 +43,20 @@ import { redactSecrets } from '../utils/redact';
 
 const logger = getLogger('EthoraSDKService');
 
+// Last name sent to servers that reject an empty one (before the 2610 line).
+const LEGACY_LAST_NAME_PLACEHOLDER = 'User';
+
+function isLastNameRejected(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: unknown } })
+    ?.response;
+  if (response?.status !== 422) return false;
+  const data = response.data as { error?: unknown; message?: unknown } | undefined;
+  const text = [data?.error, data?.message]
+    .filter((v) => typeof v === 'string')
+    .join(' ');
+  return /lastName/.test(text);
+}
+
 /**
  * EthoraSDKService - Concrete implementation of ChatRepository
  */
@@ -231,14 +245,14 @@ export class EthoraSDKService implements ChatRepository {
     const email = (userData?.email as string) || `${randomUUID()}@example.com`;
     const password = (userData?.password as string) || randomBytes(32).toString('hex');
 
-    // Handle firstName and lastName - split displayName if provided
-    // API requires lastName to be at least 2 characters and not empty
+    // Handle firstName and lastName - split displayName if provided.
+    // The API takes a single name: lastName is optional and may be empty.
     let firstName: string;
     let lastName: string;
 
     if (userData?.firstName) {
       firstName = userData.firstName as string;
-      lastName = (userData?.lastName as string) || '';
+      lastName = ((userData?.lastName as string) || '').trim();
     } else if (userData?.displayName) {
       const displayName = userData.displayName as string;
       const nameParts = displayName.trim().split(/\s+/);
@@ -247,12 +261,6 @@ export class EthoraSDKService implements ChatRepository {
     } else {
       firstName = 'User';
       lastName = '';
-    }
-
-    // Ensure lastName meets API requirements: at least 2 characters, not empty
-    if (!lastName || lastName.length < 2) {
-      // Use a default lastName if empty or too short
-      lastName = 'User';
     }
 
     // Use plain userId without prefixing
@@ -286,12 +294,26 @@ export class EthoraSDKService implements ChatRepository {
       ],
     };
 
-
-    return this.makeRequest<ApiResponse>({
-      method: 'POST',
-      url: createUrl,
-      data: payload,
-    });
+    try {
+      return await this.makeRequest<ApiResponse>({
+        method: 'POST',
+        url: createUrl,
+        data: payload,
+      });
+    } catch (error) {
+      // Servers before the 2610 release line require a last name of at least
+      // 2 characters on /v2/users/batch. Retry once with the placeholder those
+      // servers have always received, so single-name users can still be
+      // created there; current servers never reach this branch.
+      if (lastName.length >= 2 || !isLastNameRejected(error)) throw error;
+      logger.info('Server requires a last name; retrying with a placeholder');
+      payload.usersList[0].lastName = LEGACY_LAST_NAME_PLACEHOLDER;
+      return this.makeRequest<ApiResponse>({
+        method: 'POST',
+        url: createUrl,
+        data: payload,
+      });
+    }
   }
 
   /**
@@ -552,7 +574,8 @@ export class EthoraSDKService implements ChatRepository {
 
       if (rest.xmppUsername) allowedFields.xmppUsername = rest.xmppUsername;
       if (rest.firstName) allowedFields.firstName = rest.firstName;
-      if (rest.lastName) allowedFields.lastName = rest.lastName;
+      // An empty string clears the last name, so only skip it when absent
+      if (typeof rest.lastName === 'string') allowedFields.lastName = rest.lastName;
       if (rest.username) allowedFields.username = rest.username;
       if (rest.profileImage) allowedFields.profileImage = rest.profileImage;
 
